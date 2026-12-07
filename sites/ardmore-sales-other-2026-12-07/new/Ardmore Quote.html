@@ -1,0 +1,87 @@
+{#- Ardmore Quote (ticket 0128, Russell, 6 Nov 2026): the quote a till prints, in the look of the Ardmore POS Receipt.
+    The seller is the till's Sage entity, as on the tax invoice. Prices include VAT. -#}
+{%- set seller = (frappe.db.get_value("POS Profile", doc.custom_pos_profile, "custom_sage_entity") if doc.custom_pos_profile else None) or doc.company -%}
+{%- set ci = frappe.db.get_value("Company Sage Integration", seller, ["custom_registered_name", "custom_vat_number", "custom_postal_address", "custom_physical_address"], as_dict=True) or {} -%}
+{%- set profile = frappe.db.get_value("Customer", doc.party_name, ["tax_id", "mobile_no", "email_id", "custom_email_address"], as_dict=True) or {} -%}
+{%- set found = frappe.get_all("Address", filters=[["Dynamic Link", "link_doctype", "=", "Customer"], ["Dynamic Link", "link_name", "=", doc.party_name]], fields=["address_line1", "address_line2", "city", "state", "pincode", "country"], order_by="is_primary_address desc", limit_page_length=1) -%}
+{%- set bill_address = "" -%}
+{%- if found -%}
+	{%- set a = found[0] -%}
+	{%- set bill_address = [a.address_line1, a.address_line2, ([a.city, a.state, a.pincode] | select | join(" ")), a.country] | select | join("\n") -%}
+{%- endif -%}
+{%- set bill_mobile = doc.contact_mobile or profile.mobile_no -%}
+{%- set bill_email = doc.contact_email or profile.email_id or profile.custom_email_address -%}
+<style>
+	.ard-quote { font-family: Inter, sans-serif; color: #171717; font-size: 14px; line-height: 21px; }
+	.ard-quote .letter-head { padding: 12px 0 !important; }
+	.ard-quote .title { color: #7c7c7c; }
+	.ard-quote .small-text { font-size: 11px; color: #666; }
+	.ard-quote .line { margin-bottom: 2px; }
+	.ard-quote .info { margin-bottom: 12px; }
+	.ard-quote .text-right { text-align: right; }
+	.ard-quote .nowrap { white-space: nowrap; }
+	.ard-quote table.lines { width: 100%; border-collapse: separate; border-spacing: 0; margin-top: 15px; }
+	.ard-quote table.lines td { border-bottom: 1px solid #ededed; padding: 8px !important; }
+	.ard-quote table.lines thead td { color: #7c7c7c; background: #f8f8f8; }
+	.ard-quote table.sums { border-collapse: collapse; margin: 15px 0 5px auto; }
+	.ard-quote table.sums td { padding: 8px !important; border-bottom: 1px solid #e9e9e9; }
+	.ard-quote .grand { width: 100%; border-collapse: collapse; background: #f8f8f8; margin-bottom: 10px; }
+	.ard-quote .grand td { padding: 8px !important; }
+</style>
+<div class="ard-quote">
+	{% if letter_head and not no_letterhead %}<div class="letter-head">{{ letter_head }}</div>{% endif %}
+	<h2 style="text-align: center; margin: 6px 0 14px; font-size: 20px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;">{{ _("Quotation") }}</h2>
+	{% if doc.docstatus == 2 %}<h4 style="text-align: center;">{{ _("CANCELLED") }}</h4>{% endif %}
+	<table style="width: 100%;"><tr>
+		<td style="width: 55%; vertical-align: top; padding: 0 !important;">
+			<div class="line" style="font-weight: 700;">{{ ci.custom_registered_name or seller }}</div>
+			{% if ci.custom_vat_number %}<div class="line small-text">{{ _("VAT No") }}: {{ ci.custom_vat_number }}</div>{% endif %}
+			{% if ci.custom_physical_address %}<div class="line small-text">{{ ci.custom_physical_address | e | replace("\n", "<br>") }}</div>{% endif %}
+			<div class="title" style="margin-top: 14px;">{{ _("Quote To") }}:</div>
+			<div class="line">{{ doc.customer_name or doc.party_name }}</div>
+			{% if profile.tax_id %}<div class="line small-text">{{ _("VAT No") }}: {{ profile.tax_id | e }}</div>{% endif %}
+			{% if bill_address %}<div class="line small-text">{{ bill_address | e | replace("\n", "<br>") }}</div>{% endif %}
+			{% if bill_mobile %}<div class="line small-text">{{ _("Mobile") }}: {{ bill_mobile | e }}</div>{% endif %}
+			{% if bill_email %}<div class="line small-text">{{ _("Email") }}: {{ bill_email | e }}</div>{% endif %}
+		</td>
+		<td style="vertical-align: top; padding: 0 !important;">
+			<table style="width: 100%;">
+				<tr><td class="title" style="padding: 0 8px 12px 0 !important;">{{ _("Quote Number:") }}</td><td style="padding: 0 0 12px !important;">{{ doc.name }}</td></tr>
+				<tr><td class="title" style="padding: 0 8px 12px 0 !important;">{{ _("Quote Date:") }}</td><td style="padding: 0 0 12px !important;">{{ frappe.utils.format_date(doc.transaction_date) }}</td></tr>
+				{% if doc.valid_till %}<tr><td class="title" style="padding: 0 8px 12px 0 !important;">{{ _("Valid Until:") }}</td><td style="padding: 0 0 12px !important;">{{ frappe.utils.format_date(doc.valid_till) }}</td></tr>{% endif %}
+				{% if doc.custom_sales_representative %}<tr><td class="title" style="padding: 0 8px 12px 0 !important;">{{ _("Prepared by:") }}</td><td style="padding: 0 0 12px !important;">{{ doc.custom_sales_representative }}</td></tr>{% endif %}
+			</table>
+		</td>
+	</tr></table>
+	<table class="lines">
+		<thead><tr>
+			<td style="text-align: center;">{{ _("No") }}</td>
+			<td>{{ _("Item") }}</td>
+			<td class="text-right">{{ _("Quantity") }}</td>
+			<td class="text-right">{{ _("Price") }}</td>
+			<td class="text-right">{{ _("Amount") }}</td>
+		</tr></thead>
+		<tbody>
+		{% for item in doc.items %}
+			<tr>
+				<td style="text-align: center;">{{ loop.index }}</td>
+				<td>{{ item.item_name }}{% if item.item_code != "SALES-OTHER" %}<div class="small-text">{{ item.item_code }}</div>{% endif %}</td>
+				<td class="text-right nowrap">{{ item.get_formatted("qty", 0) }} {{ item.uom }}</td>
+				<td class="text-right nowrap">{{ item.get_formatted("rate", doc) }}</td>
+				<td class="text-right nowrap">{{ item.get_formatted("amount", doc) }}</td>
+			</tr>
+		{% endfor %}
+		</tbody>
+	</table>
+	<table class="sums">
+		<tr><td class="title text-right" style="padding-right: 30px !important;">{{ _("Total excl. VAT:") }}</td><td class="text-right nowrap">{{ doc.get_formatted("net_total", doc) }}</td></tr>
+		{% for tax in doc.taxes %}<tr><td class="title text-right" style="padding-right: 30px !important;">{{ _("VAT") }} {{ "%g" | format(tax.rate) }}%:</td><td class="text-right nowrap">{{ tax.get_formatted("tax_amount_after_discount_amount", doc) }}</td></tr>{% endfor %}
+	</table>
+	<table class="grand"><tr>
+		<td style="max-width: 400px;"><span class="title">{{ _("In Words:") }}</span> {{ doc.in_words }}</td>
+		<td class="text-right"><b>{{ _("Total incl. VAT:") }}</b></td>
+		<td class="text-right nowrap"><b>{{ doc.get_formatted("rounded_total" if (doc.rounded_total and not doc.disable_rounded_total) else "grand_total", doc) }}</b></td>
+	</tr></table>
+	<div class="small-text">{{ _("This is a quotation, not a tax invoice. Prices include VAT.") }}</div>
+	{% if doc.terms %}<div style="margin-top: 24px;"><div class="title">{{ _("Terms and Conditions") }}</div>{{ doc.terms }}</div>{% endif %}
+</div>
