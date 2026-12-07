@@ -48,6 +48,7 @@ to 2468754 ("Sales - Other").
   Sales - Other - A. Not posted to Sage (Russell: Ardmore test it themselves); draft deleted, test till
   opening POS-OPE-2026-00155 cancelled. Issue and receive were not clicked through.
 - The till creates R0.01 Item Prices for items it lists without one (it has since Nov); SALES-OTHER got one.
+- 19:27: test quote SAL-QTN-2026-00017 and request MAT-MR-2026-00027 cancelled and deleted (Russell).
 
 ## Not in scope (Russell)
 Account Sale screen, sales between companies, cost of sales.
